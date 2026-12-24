@@ -1,0 +1,52 @@
+{
+  "name": "@fivesocket/node-red-fivesocket",
+  "version": "0.1.0",
+  "description": "Node-RED read-only nodes for the FiveSocket hosted MetaTrader 5 REST API",
+  "license": "MIT",
+  "author": "FiveSocket <hello@fivesocket.com>",
+  "homepage": "https://fivesocket.com/mt5-rest-api",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fivesocket/node-red-fivesocket.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fivesocket/node-red-fivesocket/issues"
+  },
+  "keywords": [
+    "node-red",
+    "fivesocket",
+    "metatrader5",
+    "metatrader",
+    "mt5",
+    "mt5-api",
+    "forex",
+    "trading"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "node-red": {
+    "version": ">=3.0.0",
+    "nodes": {
+      "fivesocket-config": "dist/fivesocket-config.js",
+      "fivesocket": "dist/fivesocket.js"
+    }
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc && node scripts/copy-assets.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.21",
+    "typescript": "^5.8.3"
+  }
+}

@@ -1,0 +1,231 @@
+<script type="text/javascript">
+  (function () {
+    var OPERATION_LABELS = {
+      '': 'from msg',
+      listAccounts: 'Accounts',
+      getBalance: 'Balance',
+      listPositions: 'Positions',
+      listDeals: 'Closed Deals',
+      listOrders: 'Order History',
+      getQuotes: 'Quotes',
+      getCandles: 'Candles',
+      getSymbols: 'Symbol Details',
+      getPropStatus: 'Prop Status'
+    };
+
+    RED.nodes.registerType('fivesocket', {
+      category: 'network',
+      color: '#8CE0B5',
+      defaults: {
+        name: { value: '' },
+        server: { value: '', type: 'fivesocket-config', required: true },
+        operation: { value: 'listAccounts' },
+        accountId: { value: '' },
+        symbol: { value: '' },
+        symbols: { value: '' },
+        timeframe: { value: 'H1' },
+        candleMode: { value: 'count' },
+        count: { value: '' },
+        from: { value: '' },
+        to: { value: '' },
+        limit: { value: '' },
+        cursor: { value: '' },
+        requireSynced: { value: '' }
+      },
+      inputs: 1,
+      outputs: 1,
+      icon: 'fivesocket.svg',
+      paletteLabel: 'FiveSocket',
+      label: function () {
+        if (this.name) {
+          return this.name;
+        }
+        var opLabel = OPERATION_LABELS[this.operation || ''];
+        return opLabel ? 'FiveSocket: ' + opLabel : 'FiveSocket';
+      },
+      labelStyle: function () {
+        return this.name ? 'node_label_italic' : '';
+      },
+      oneditprepare: function () {
+        function updateVisibility() {
+          var op = $('#node-input-operation').val();
+          var candleMode = $('#node-input-candleMode').val() || 'count';
+          var isDynamic = op === '';
+          var needsAccount = isDynamic || op !== 'listAccounts';
+          var isQuotesOrSymbols = isDynamic || op === 'getQuotes' || op === 'getSymbols';
+          var isCandles = isDynamic || op === 'getCandles';
+          var isHistory = isDynamic || op === 'listDeals' || op === 'listOrders';
+          var showCount = isCandles && (isDynamic || candleMode === 'count' || candleMode === 'auto');
+          var showCandleRange = isCandles && (isDynamic || candleMode === 'range' || candleMode === 'auto');
+
+          $('.fs-row-account').toggle(needsAccount);
+          $('.fs-row-symbols').toggle(isQuotesOrSymbols);
+          $('.fs-row-symbol').toggle(isCandles);
+          $('.fs-row-timeframe').toggle(isCandles);
+          $('.fs-row-candleMode').toggle(isCandles);
+          $('.fs-row-count').toggle(showCount);
+          $('.fs-row-from').toggle(isHistory || showCandleRange);
+          $('.fs-row-to').toggle(isHistory || showCandleRange);
+          $('.fs-row-limit').toggle(isHistory || showCandleRange);
+          $('.fs-row-cursor').toggle(isHistory);
+          $('.fs-row-requireSynced').toggle(isHistory);
+        }
+
+        $('#node-input-operation').on('change', updateVisibility);
+        $('#node-input-candleMode').on('change', updateVisibility);
+        updateVisibility();
+      }
+    });
+  })();
+</script>
+
+<script type="text/html" data-template-name="fivesocket">
+  <div class="form-row">
+    <label for="node-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-input-name" placeholder="Name">
+  </div>
+  <div class="form-row">
+    <label for="node-input-server"><i class="fa fa-key"></i> API Config</label>
+    <input type="text" id="node-input-server">
+  </div>
+  <div class="form-row">
+    <label for="node-input-operation"><i class="fa fa-tasks"></i> Operation</label>
+    <select id="node-input-operation" style="width: 70%;">
+      <option value="listAccounts">List Accounts</option>
+      <option value="getBalance">Get Balance</option>
+      <option value="listPositions">List Open Positions</option>
+      <option value="listDeals">List Closed Deals</option>
+      <option value="listOrders">List Order History</option>
+      <option value="getQuotes">Get Live Quotes</option>
+      <option value="getCandles">Get Candles</option>
+      <option value="getSymbols">Get Symbol Details</option>
+      <option value="getPropStatus">Get Prop Status</option>
+      <option value="">From msg.operation</option>
+    </select>
+  </div>
+  <div class="form-row fs-row-account">
+    <label for="node-input-accountId"><i class="fa fa-id-card"></i> Account ID</label>
+    <input type="text" id="node-input-accountId" placeholder="acc_... (or leave blank to use msg.accountId)">
+  </div>
+  <div class="form-row fs-row-symbols">
+    <label for="node-input-symbols"><i class="fa fa-list"></i> Symbols</label>
+    <input type="text" id="node-input-symbols" placeholder="EURUSD,XAUUSD (or msg.symbols)">
+  </div>
+  <div class="form-row fs-row-symbol">
+    <label for="node-input-symbol"><i class="fa fa-line-chart"></i> Symbol</label>
+    <input type="text" id="node-input-symbol" placeholder="EURUSD (or msg.symbol)">
+  </div>
+  <div class="form-row fs-row-timeframe">
+    <label for="node-input-timeframe"><i class="fa fa-clock-o"></i> Timeframe</label>
+    <select id="node-input-timeframe" style="width: 70%;">
+      <option value="M1">M1</option>
+      <option value="M5">M5</option>
+      <option value="M15">M15</option>
+      <option value="H1">H1</option>
+      <option value="H4">H4</option>
+      <option value="D1">D1</option>
+      <option value="">From msg.timeframe</option>
+    </select>
+  </div>
+  <div class="form-row fs-row-candleMode">
+    <label for="node-input-candleMode"><i class="fa fa-sliders"></i> Candle Mode</label>
+    <select id="node-input-candleMode" style="width: 70%;">
+      <option value="count">Recent count</option>
+      <option value="range">From / To range</option>
+      <option value="auto">Auto (from/to or count)</option>
+    </select>
+  </div>
+  <div class="form-row fs-row-count">
+    <label for="node-input-count"><i class="fa fa-hashtag"></i> Count</label>
+    <input type="number" id="node-input-count" min="1" max="1000" placeholder="100 (or msg.count)">
+  </div>
+  <div class="form-row fs-row-from">
+    <label for="node-input-from"><i class="fa fa-calendar"></i> From</label>
+    <input type="text" id="node-input-from" placeholder="UTC ISO-8601 (optional, or msg.from)">
+  </div>
+  <div class="form-row fs-row-to">
+    <label for="node-input-to"><i class="fa fa-calendar"></i> To</label>
+    <input type="text" id="node-input-to" placeholder="UTC ISO-8601 (or msg.to)">
+  </div>
+  <div class="form-row fs-row-limit">
+    <label for="node-input-limit"><i class="fa fa-filter"></i> Limit</label>
+    <input type="number" id="node-input-limit" min="1" max="50000" placeholder="Optional max rows (or msg.limit)">
+  </div>
+  <div class="form-row fs-row-cursor">
+    <label for="node-input-cursor"><i class="fa fa-forward"></i> Cursor</label>
+    <input type="text" id="node-input-cursor" placeholder="Pagination cursor (or msg.cursor)">
+  </div>
+  <div class="form-row fs-row-requireSynced">
+    <label for="node-input-requireSynced"><i class="fa fa-refresh"></i> Require Synced</label>
+    <select id="node-input-requireSynced" style="width: 70%;">
+      <option value="">Default (false / msg.requireSynced)</option>
+      <option value="false">False</option>
+      <option value="true">True</option>
+    </select>
+  </div>
+  <div class="form-tips">
+    Leave any parameter blank to pass it on the incoming <code>msg</code> (for example <code>msg.accountId</code> or <code>msg.to</code>).
+    This node is read-only and does not place, modify, or cancel orders.
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fivesocket">
+  <p>Read live MetaTrader 5 account data from the <a href="https://fivesocket.com/mt5-rest-api" target="_blank" rel="noopener noreferrer">FiveSocket REST API</a> without running a local Windows terminal or VPS.</p>
+  <p><strong>Read-only:</strong> this version supports read operations only. Order placement, modification, cancellation, and position closing are intentionally not included.</p>
+
+  <h3>Operations</h3>
+  <ul>
+    <li><b>List Accounts</b> (<code>listAccounts</code>) — <code>GET /v1/accounts</code></li>
+    <li><b>Get Balance</b> (<code>getBalance</code>) — <code>GET /v1/accounts/{accountId}/balance</code></li>
+    <li><b>List Open Positions</b> (<code>listPositions</code>) — <code>GET /v1/accounts/{accountId}/positions</code></li>
+    <li><b>List Closed Deals</b> (<code>listDeals</code>) — <code>GET /v1/accounts/{accountId}/deals</code></li>
+    <li><b>List Order History</b> (<code>listOrders</code>) — <code>GET /v1/accounts/{accountId}/orders</code></li>
+    <li><b>Get Live Quotes</b> (<code>getQuotes</code>) — <code>GET /v1/accounts/{accountId}/quotes</code></li>
+    <li><b>Get Candles</b> (<code>getCandles</code>) — <code>GET /v1/accounts/{accountId}/candles</code></li>
+    <li><b>Get Symbol Details</b> (<code>getSymbols</code>) — <code>GET /v1/accounts/{accountId}/symbols</code></li>
+    <li><b>Get Prop Status</b> (<code>getPropStatus</code>) — <code>GET /v1/accounts/{accountId}/prop-status</code></li>
+  </ul>
+
+  <h3>Inputs</h3>
+  <p>Any field left blank in the editor is read from the matching property on <code>msg</code> (or <code>msg.fivesocket</code>):</p>
+  <dl class="message-properties">
+    <dt class="optional">operation <span class="property-type">string</span></dt>
+    <dd>One of <code>listAccounts</code>, <code>getBalance</code>, <code>listPositions</code>, <code>listDeals</code>, <code>listOrders</code>, <code>getQuotes</code>, <code>getCandles</code>, <code>getSymbols</code>, <code>getPropStatus</code> when Operation is set to <em>From msg.operation</em>.</dd>
+    <dt class="optional">accountId <span class="property-type">string</span></dt>
+    <dd>Connected MT5 account ID from <code>listAccounts</code>. Required for all operations except <code>listAccounts</code>.</dd>
+    <dt class="optional">symbols <span class="property-type">string | string[]</span></dt>
+    <dd>Comma-separated broker symbols (1 to 50) for <code>getQuotes</code> and <code>getSymbols</code>.</dd>
+    <dt class="optional">symbol <span class="property-type">string</span></dt>
+    <dd>Single exact broker symbol for <code>getCandles</code> (for example <code>EURUSD</code>).</dd>
+    <dt class="optional">timeframe <span class="property-type">string</span></dt>
+    <dd>Candle timeframe: <code>M1</code>, <code>M5</code>, <code>M15</code>, <code>H1</code>, <code>H4</code>, or <code>D1</code>.</dd>
+    <dt class="optional">count <span class="property-type">number</span></dt>
+    <dd>Number of recent candles (1 to 1000) in count mode. Defaults to <code>100</code>.</dd>
+    <dt class="optional">from <span class="property-type">string</span></dt>
+    <dd>UTC ISO-8601 start timestamp for range candles or history reads.</dd>
+    <dt class="optional">to <span class="property-type">string</span></dt>
+    <dd>UTC ISO-8601 end timestamp. Required for initial <code>listDeals</code> and <code>listOrders</code> requests unless <code>cursor</code> is provided.</dd>
+    <dt class="optional">limit <span class="property-type">number</span></dt>
+    <dd>Maximum rows to return (1 to 1000 for candles range; 1 to 50000 for deals and order history).</dd>
+    <dt class="optional">cursor <span class="property-type">string</span></dt>
+    <dd>Pagination cursor from a previous <code>listDeals</code> or <code>listOrders</code> response. Do not combine with <code>from</code> or <code>to</code>.</dd>
+    <dt class="optional">requireSynced <span class="property-type">boolean</span></dt>
+    <dd>Wait for durable history convergence on <code>listDeals</code> and <code>listOrders</code>.</dd>
+  </dl>
+
+  <h3>Outputs</h3>
+  <dl class="message-properties">
+    <dt>payload <span class="property-type">object</span></dt>
+    <dd>Parsed JSON response from FiveSocket. Other properties on <code>msg</code> are preserved.</dd>
+  </dl>
+
+  <h3>Details</h3>
+  <p>Retryable answers (HTTP <code>202</code> session warming, <code>429</code> rate limit, and <code>503</code> temporary unavailability) are retried automatically up to twice using the response's <code>Retry-After</code> header. If the request still fails, the error is surfaced via Node-RED error handling (compatible with the Catch node) and shown in the node status.</p>
+
+  <h3>References</h3>
+  <ul>
+    <li><a href="https://docs.fivesocket.com" target="_blank" rel="noopener noreferrer">FiveSocket documentation</a></li>
+    <li><a href="https://api.fivesocket.com/v1/openapi.json" target="_blank" rel="noopener noreferrer">OpenAPI specification</a></li>
+    <li><a href="https://fivesocket.com/mt5-rest-api" target="_blank" rel="noopener noreferrer">FiveSocket MT5 REST API</a></li>
+  </ul>
+</script>

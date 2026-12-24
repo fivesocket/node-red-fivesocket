@@ -1,0 +1,47 @@
+<script type="text/javascript">
+  RED.nodes.registerType('fivesocket-config', {
+    category: 'config',
+    defaults: {
+      name: { value: '' },
+      baseUrl: { value: 'https://api.fivesocket.com', required: true }
+    },
+    credentials: {
+      apiKey: { type: 'password' }
+    },
+    label: function () {
+      return this.name || this.baseUrl || 'FiveSocket API';
+    }
+  });
+</script>
+
+<script type="text/html" data-template-name="fivesocket-config">
+  <div class="form-row">
+    <label for="node-config-input-name"><i class="fa fa-tag"></i> Name</label>
+    <input type="text" id="node-config-input-name" placeholder="My FiveSocket key">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-apiKey"><i class="fa fa-key"></i> API Key</label>
+    <input type="password" id="node-config-input-apiKey" placeholder="Read-only API key from app.fivesocket.com">
+  </div>
+  <div class="form-row">
+    <label for="node-config-input-baseUrl"><i class="fa fa-globe"></i> Base URL</label>
+    <input type="text" id="node-config-input-baseUrl" placeholder="https://api.fivesocket.com">
+  </div>
+  <div class="form-tips">
+    The API key is saved in Node-RED's credentials store and is never exported in flow JSON.
+    Use a read-only key with <code>accounts:read</code> and <code>data:read</code> scopes.
+  </div>
+</script>
+
+<script type="text/html" data-help-name="fivesocket-config">
+  <p>Stores your FiveSocket API key and base URL for use by FiveSocket nodes.</p>
+  <h3>Configuration</h3>
+  <dl class="message-properties">
+    <dt>API Key <span class="property-type">password</span></dt>
+    <dd>Bearer API key created in <a href="https://app.fivesocket.com" target="_blank" rel="noopener noreferrer">app.fivesocket.com</a>. Stored in Node-RED credentials so it is never included when flows are exported.</dd>
+    <dt>Base URL <span class="property-type">string</span></dt>
+    <dd>Defaults to <code>https://api.fivesocket.com</code>.</dd>
+  </dl>
+  <h3>Scopes</h3>
+  <p>This package performs read-only requests only. Grant <code>accounts:read</code> to list accounts and <code>data:read</code> for balances, positions, deals, order history, quotes, candles, symbol details, and prop status.</p>
+</script>
