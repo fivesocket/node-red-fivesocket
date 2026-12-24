@@ -23,8 +23,8 @@
         accountId: { value: '' },
         symbol: { value: '' },
         symbols: { value: '' },
-        timeframe: { value: 'H1' },
-        candleMode: { value: 'count' },
+        timeframe: { value: '' },
+        candleMode: { value: '' },
         count: { value: '' },
         from: { value: '' },
         to: { value: '' },
@@ -49,14 +49,18 @@
       oneditprepare: function () {
         function updateVisibility() {
           var op = $('#node-input-operation').val();
-          var candleMode = $('#node-input-candleMode').val() || 'count';
+          var candleMode = $('#node-input-candleMode').val() || '';
           var isDynamic = op === '';
           var needsAccount = isDynamic || op !== 'listAccounts';
           var isQuotesOrSymbols = isDynamic || op === 'getQuotes' || op === 'getSymbols';
           var isCandles = isDynamic || op === 'getCandles';
           var isHistory = isDynamic || op === 'listDeals' || op === 'listOrders';
-          var showCount = isCandles && (isDynamic || candleMode === 'count' || candleMode === 'auto');
-          var showCandleRange = isCandles && (isDynamic || candleMode === 'range' || candleMode === 'auto');
+          var showCount =
+            isCandles &&
+            (isDynamic || candleMode === '' || candleMode === 'count' || candleMode === 'auto');
+          var showCandleRange =
+            isCandles &&
+            (isDynamic || candleMode === '' || candleMode === 'range' || candleMode === 'auto');
 
           $('.fs-row-account').toggle(needsAccount);
           $('.fs-row-symbols').toggle(isQuotesOrSymbols);
@@ -118,18 +122,19 @@
   <div class="form-row fs-row-timeframe">
     <label for="node-input-timeframe"><i class="fa fa-clock-o"></i> Timeframe</label>
     <select id="node-input-timeframe" style="width: 70%;">
+      <option value="">From msg.timeframe (default H1)</option>
       <option value="M1">M1</option>
       <option value="M5">M5</option>
       <option value="M15">M15</option>
       <option value="H1">H1</option>
       <option value="H4">H4</option>
       <option value="D1">D1</option>
-      <option value="">From msg.timeframe</option>
     </select>
   </div>
   <div class="form-row fs-row-candleMode">
     <label for="node-input-candleMode"><i class="fa fa-sliders"></i> Candle Mode</label>
     <select id="node-input-candleMode" style="width: 70%;">
+      <option value="">From msg.candleMode (auto / default count)</option>
       <option value="count">Recent count</option>
       <option value="range">From / To range</option>
       <option value="auto">Auto (from/to or count)</option>
@@ -164,7 +169,7 @@
     </select>
   </div>
   <div class="form-tips">
-    Leave any parameter blank to pass it on the incoming <code>msg</code> (for example <code>msg.accountId</code> or <code>msg.to</code>).
+    Leave any parameter blank to pass it on the incoming <code>msg</code> (for example <code>msg.accountId</code>, <code>msg.timeframe</code>, or <code>msg.to</code>).
     This node is read-only and does not place, modify, or cancel orders.
   </div>
 </script>
@@ -192,15 +197,17 @@
     <dt class="optional">operation <span class="property-type">string</span></dt>
     <dd>One of <code>listAccounts</code>, <code>getBalance</code>, <code>listPositions</code>, <code>listDeals</code>, <code>listOrders</code>, <code>getQuotes</code>, <code>getCandles</code>, <code>getSymbols</code>, <code>getPropStatus</code> when Operation is set to <em>From msg.operation</em>.</dd>
     <dt class="optional">accountId <span class="property-type">string</span></dt>
-    <dd>Connected MT5 account ID from <code>listAccounts</code>. Required for all operations except <code>listAccounts</code>.</dd>
+    <dd>Plain connected MT5 account ID from <code>listAccounts</code>. Required for all operations except <code>listAccounts</code>.</dd>
     <dt class="optional">symbols <span class="property-type">string | string[]</span></dt>
     <dd>Comma-separated broker symbols (1 to 50) for <code>getQuotes</code> and <code>getSymbols</code>.</dd>
     <dt class="optional">symbol <span class="property-type">string</span></dt>
     <dd>Single exact broker symbol for <code>getCandles</code> (for example <code>EURUSD</code>).</dd>
     <dt class="optional">timeframe <span class="property-type">string</span></dt>
-    <dd>Candle timeframe: <code>M1</code>, <code>M5</code>, <code>M15</code>, <code>H1</code>, <code>H4</code>, or <code>D1</code>.</dd>
+    <dd>Candle timeframe: <code>M1</code>, <code>M5</code>, <code>M15</code>, <code>H1</code>, <code>H4</code>, or <code>D1</code>. Defaults to <code>H1</code> when neither editor nor message sets one.</dd>
+    <dt class="optional">candleMode <span class="property-type">string</span></dt>
+    <dd><code>count</code>, <code>range</code>, or <code>auto</code>. When left blank, uses <code>from</code>/<code>to</code> if supplied or defaults to recent <code>count</code> (100).</dd>
     <dt class="optional">count <span class="property-type">number</span></dt>
-    <dd>Number of recent candles (1 to 1000) in count mode. Defaults to <code>100</code>.</dd>
+    <dd>Number of recent candles (1 to 1000) in count mode. Defaults to <code>100</code>. Cannot be combined with <code>from</code> or <code>to</code>.</dd>
     <dt class="optional">from <span class="property-type">string</span></dt>
     <dd>UTC ISO-8601 start timestamp for range candles or history reads.</dd>
     <dt class="optional">to <span class="property-type">string</span></dt>
@@ -210,7 +217,7 @@
     <dt class="optional">cursor <span class="property-type">string</span></dt>
     <dd>Pagination cursor from a previous <code>listDeals</code> or <code>listOrders</code> response. Do not combine with <code>from</code> or <code>to</code>.</dd>
     <dt class="optional">requireSynced <span class="property-type">boolean</span></dt>
-    <dd>Wait for durable history convergence on <code>listDeals</code> and <code>listOrders</code>.</dd>
+    <dd>When <code>true</code> on <code>listDeals</code> or <code>listOrders</code>, returns HTTP <code>503 history_unsettled</code> (with <code>Retry-After</code>) if account history is not yet converged instead of returning partial history.</dd>
   </dl>
 
   <h3>Outputs</h3>
@@ -221,6 +228,7 @@
 
   <h3>Details</h3>
   <p>Retryable answers (HTTP <code>202</code> session warming, <code>429</code> rate limit, and <code>503</code> temporary unavailability) are retried automatically up to twice using the response's <code>Retry-After</code> header. If the request still fails, the error is surfaced via Node-RED error handling (compatible with the Catch node) and shown in the node status.</p>
+  <p>A yellow node status indicates a partial or paginated answer: <code>history loading</code> when history has not yet converged, <code>more pages</code> when <code>nextCursor</code> is present, or <code>missing symbols</code> when requested symbols are listed in <code>missing</code>.</p>
 
   <h3>References</h3>
   <ul>

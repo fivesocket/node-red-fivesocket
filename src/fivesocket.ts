@@ -1,7 +1,7 @@
-import { executeFiveSocketRequest, formatStatusError } from './client';
+import { executeFiveSocketRequest, formatStatusError, getSuccessStatus } from './client';
 import {
   buildRequestForOperation,
-  DEFAULT_BASE_URL,
+  normalizeBaseUrl,
   resolveNodeInput,
 } from './requestBuilders';
 import type {
@@ -17,6 +17,7 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
     RED.nodes.createNode(this, config);
     const node = this;
     const activeControllers = new Set<AbortController>();
+    let closed = false;
 
     const serverNode = config.server
       ? (RED.nodes.getNode(config.server) as FiveSocketConfigNode | null | undefined)
@@ -24,9 +25,15 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
 
     if (!serverNode) {
       node.status({ fill: 'red', shape: 'ring', text: 'missing config' });
+    } else if (serverNode.baseUrlError) {
+      node.status({ fill: 'red', shape: 'ring', text: formatStatusError(serverNode.baseUrlError) });
     }
 
     node.on('input', (msg: NodeRedMessage, send, done) => {
+      if (closed) {
+        return;
+      }
+
       const emit = send ?? ((out: NodeRedMessage | NodeRedMessage[]) => node.send(out));
       const finish = done ?? ((err?: Error) => {
         if (err) {
@@ -42,6 +49,26 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
         const err = new Error('FiveSocket API config node is not selected');
         node.status({ fill: 'red', shape: 'ring', text: 'missing config' });
         finish(err);
+        return;
+      }
+
+      if (currentServer.baseUrlError) {
+        node.status({
+          fill: 'red',
+          shape: 'ring',
+          text: formatStatusError(currentServer.baseUrlError),
+        });
+        finish(currentServer.baseUrlError);
+        return;
+      }
+
+      let baseUrl: string;
+      try {
+        baseUrl = normalizeBaseUrl(currentServer.baseUrl);
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        node.status({ fill: 'red', shape: 'ring', text: formatStatusError(error) });
+        finish(error);
         return;
       }
 
@@ -71,11 +98,14 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
       node.status({ fill: 'blue', shape: 'dot', text: operation });
 
       executeFiveSocketRequest({
-        baseUrl: currentServer.baseUrl || DEFAULT_BASE_URL,
+        baseUrl,
         apiKey,
         request,
         signal: controller.signal,
         onRetry: (info) => {
+          if (closed || controller.signal.aborted) {
+            return;
+          }
           const seconds = Math.max(1, Math.ceil(info.delayMs / 1000));
           node.status({
             fill: 'yellow',
@@ -86,13 +116,19 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
       })
         .then((result) => {
           activeControllers.delete(controller);
+          if (closed || controller.signal.aborted) {
+            return;
+          }
           msg.payload = result.data;
-          node.status({ fill: 'green', shape: 'dot', text: `${operation}: ok` });
+          node.status(getSuccessStatus(operation, result.data));
           emit(msg);
           finish();
         })
         .catch((err) => {
           activeControllers.delete(controller);
+          if (closed || controller.signal.aborted) {
+            return;
+          }
           const error = err instanceof Error ? err : new Error(String(err));
           node.status({ fill: 'red', shape: 'ring', text: formatStatusError(error) });
           finish(error);
@@ -100,6 +136,7 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
     });
 
     node.on('close', (done) => {
+      closed = true;
       for (const controller of activeControllers) {
         controller.abort();
       }
@@ -109,7 +146,7 @@ function registerFiveSocketNode(RED: NodeRedAPI): void {
     });
   }
 
-  RED.nodes.registerType('fivesocket', FiveSocketNode);
+  RED.nodes.registerType<NodeRedNode, FiveSocketNodeConfig>('fivesocket', FiveSocketNode);
 }
 
 export = registerFiveSocketNode;

@@ -4,6 +4,7 @@ import {
   executeFiveSocketRequest,
   FiveSocketApiError,
   formatStatusError,
+  getSuccessStatus,
   MAX_RETRY_AFTER_MS,
   parseRetryAfterMs,
 } from '../dist/client.js';
@@ -31,7 +32,7 @@ test('executeFiveSocketRequest sends Bearer token and returns parsed JSON', asyn
   let capturedUrl = '';
   let capturedAuth = '';
   const result = await executeFiveSocketRequest({
-    baseUrl: 'https://api.fivesocket.com',
+    baseUrl: 'https://api.fivesocket.com/v1',
     apiKey: 'test-key-value',
     request: { method: 'GET', path: '/v1/accounts' },
     fetchImpl: async (url, init) => {
@@ -149,6 +150,33 @@ test('non-retryable errors fail immediately without retry and include code and r
     },
   );
   assert.equal(calls, 1);
+});
+
+test('getSuccessStatus reports yellow status for loading history, more pages, and missing symbols', () => {
+  assert.deepEqual(
+    getSuccessStatus('listDeals', { data: [], historyState: 'unsettled', nextCursor: null }),
+    { fill: 'yellow', shape: 'dot', text: 'history loading' },
+  );
+  assert.deepEqual(
+    getSuccessStatus('listOrders', { data: [], historySynced: true, nextCursor: 'cur_2' }),
+    { fill: 'yellow', shape: 'dot', text: 'more pages' },
+  );
+  assert.deepEqual(
+    getSuccessStatus('listDeals', { data: [], historyState: 'unsettled', nextCursor: 'cur_2' }),
+    { fill: 'yellow', shape: 'dot', text: 'history loading, more pages' },
+  );
+  assert.deepEqual(
+    getSuccessStatus('getQuotes', { data: [], missing: ['UNKNOWN'] }),
+    { fill: 'yellow', shape: 'dot', text: 'missing symbols' },
+  );
+  assert.deepEqual(
+    getSuccessStatus('getSymbols', { data: [], missing: ['UNKNOWN'] }),
+    { fill: 'yellow', shape: 'dot', text: 'missing symbols' },
+  );
+  assert.deepEqual(
+    getSuccessStatus('getBalance', { balance: '1000.00' }),
+    { fill: 'green', shape: 'dot', text: 'getBalance: ok' },
+  );
 });
 
 test('missing API key and invalid JSON responses throw errors', async () => {

@@ -1,4 +1,5 @@
 import {
+  VALID_CANDLE_MODES,
   VALID_OPERATIONS,
   VALID_TIMEFRAMES,
   type BuiltRequest,
@@ -12,6 +13,13 @@ import {
 
 export const DEFAULT_BASE_URL = 'https://api.fivesocket.com';
 
+const PLAIN_ACCOUNT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+function isLocalHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  return lower === 'localhost' || lower === '127.0.0.1' || lower === '::1' || lower === '[::1]';
+}
+
 export function normalizeBaseUrl(baseUrl?: string): string {
   const raw = typeof baseUrl === 'string' ? baseUrl.trim() : '';
   if (!raw) {
@@ -23,10 +31,25 @@ export function normalizeBaseUrl(baseUrl?: string): string {
   } catch {
     throw new Error(`Invalid FiveSocket base URL: ${raw}`);
   }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+  if (parsed.username || parsed.password) {
+    throw new Error('FiveSocket base URL must not include credentials');
+  }
+  if (parsed.search || parsed.hash) {
+    throw new Error('FiveSocket base URL must not include query parameters or fragments');
+  }
+  if (parsed.protocol === 'http:') {
+    if (!isLocalHostname(parsed.hostname)) {
+      throw new Error('Plain HTTP base URL is only allowed for localhost; use HTTPS');
+    }
+  } else if (parsed.protocol !== 'https:') {
     throw new Error(`Unsupported FiveSocket base URL protocol: ${parsed.protocol}`);
   }
-  return raw.replace(/\/+$/, '');
+
+  let pathname = parsed.pathname.replace(/\/+$/, '');
+  if (pathname === '/v1' || pathname.endsWith('/v1')) {
+    pathname = pathname.slice(0, -3).replace(/\/+$/, '');
+  }
+  return `${parsed.origin}${pathname}`;
 }
 
 function encodePathSegment(value: string): string {
@@ -76,7 +99,7 @@ function readPositiveInt(value: unknown, fieldName: string): number | undefined 
   return num;
 }
 
-function readOptionalBoolean(value: unknown): boolean | undefined {
+function readOptionalBoolean(value: unknown, fieldName: string): boolean | undefined {
   if (value === undefined || value === null || value === '') {
     return undefined;
   }
@@ -85,21 +108,32 @@ function readOptionalBoolean(value: unknown): boolean | undefined {
   }
   if (typeof value === 'string') {
     const lower = value.trim().toLowerCase();
+    if (lower === '') return undefined;
     if (lower === 'true') return true;
     if (lower === 'false') return false;
   }
-  return undefined;
+  throw new Error(`${fieldName} must be a boolean (true or false)`);
+}
+
+function hasValue(val: unknown): boolean {
+  if (val === undefined || val === null) {
+    return false;
+  }
+  if (typeof val === 'string') {
+    return val.trim() !== '';
+  }
+  return true;
 }
 
 function pickValue(configVal: unknown, msg: NodeRedMessage, key: string): unknown {
-  if (configVal !== undefined && configVal !== null && String(configVal).trim() !== '') {
+  if (hasValue(configVal)) {
     return configVal;
   }
-  if (msg[key] !== undefined && msg[key] !== null && String(msg[key]).trim() !== '') {
+  if (hasValue(msg[key])) {
     return msg[key];
   }
   const nested = msg.fivesocket;
-  if (nested && typeof nested === 'object' && nested[key] !== undefined) {
+  if (nested && typeof nested === 'object' && hasValue(nested[key])) {
     return nested[key];
   }
   return undefined;
@@ -113,12 +147,36 @@ function isValidTimeframe(value: string): value is FiveSocketTimeframe {
   return (VALID_TIMEFRAMES as readonly string[]).includes(value);
 }
 
-function normalizeCandleMode(value: unknown): CandleMode {
-  const str = readOptionalString(value);
-  if (str === 'count' || str === 'range' || str === 'auto') {
-    return str;
+function isValidCandleMode(value: string): value is CandleMode {
+  return (VALID_CANDLE_MODES as readonly string[]).includes(value);
+}
+
+function readOptionalCandleMode(value: unknown): CandleMode | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
   }
-  return 'count';
+  if (typeof value !== 'string') {
+    throw new Error(`candleMode must be one of: ${VALID_CANDLE_MODES.join(', ')}`);
+  }
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return undefined;
+  }
+  if (!isValidCandleMode(trimmed)) {
+    throw new Error(`candleMode must be one of: ${VALID_CANDLE_MODES.join(', ')}`);
+  }
+  return trimmed;
+}
+
+function readOptionalTimeframe(value: unknown): string | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  if (typeof value !== 'string') {
+    throw new Error(`timeframe must be one of: ${VALID_TIMEFRAMES.join(', ')}`);
+  }
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
 }
 
 export function resolveNodeInput(
@@ -129,15 +187,17 @@ export function resolveNodeInput(
   const accountId = readOptionalString(pickValue(config.accountId, msg, 'accountId'));
   const symbol = readOptionalString(pickValue(config.symbol, msg, 'symbol'));
   const symbols = readSymbolsValue(pickValue(config.symbols, msg, 'symbols'));
-  const timeframe = readOptionalString(pickValue(config.timeframe, msg, 'timeframe'));
-  const rawCandleMode = pickValue(config.candleMode, msg, 'candleMode');
-  const candleMode = normalizeCandleMode(rawCandleMode);
+  const timeframe = readOptionalTimeframe(pickValue(config.timeframe, msg, 'timeframe'));
+  const candleMode = readOptionalCandleMode(pickValue(config.candleMode, msg, 'candleMode'));
   const count = readPositiveInt(pickValue(config.count, msg, 'count'), 'count');
   const from = readOptionalString(pickValue(config.from, msg, 'from'));
   const to = readOptionalString(pickValue(config.to, msg, 'to'));
   const limit = readPositiveInt(pickValue(config.limit, msg, 'limit'), 'limit');
   const cursor = readOptionalString(pickValue(config.cursor, msg, 'cursor'));
-  const requireSynced = readOptionalBoolean(pickValue(config.requireSynced, msg, 'requireSynced'));
+  const requireSynced = readOptionalBoolean(
+    pickValue(config.requireSynced, msg, 'requireSynced'),
+    'requireSynced',
+  );
 
   return {
     operation,
@@ -158,6 +218,9 @@ export function resolveNodeInput(
 function requireAccountId(accountId?: string): string {
   if (!accountId) {
     throw new Error('accountId is required (set it in the node or on msg.accountId)');
+  }
+  if (accountId === '.' || accountId === '..' || !PLAIN_ACCOUNT_ID_RE.test(accountId)) {
+    throw new Error('accountId must be a plain account ID (letters, digits, underscores, or hyphens)');
   }
   return accountId;
 }
@@ -249,16 +312,39 @@ export function buildRequestForOperation(params: NodeInputParams): BuiltRequest 
       if (!params.symbol) {
         throw new Error('symbol is required for getCandles (e.g. "EURUSD")');
       }
-      if (!params.timeframe || !isValidTimeframe(params.timeframe)) {
+      const timeframe = params.timeframe ?? 'H1';
+      if (!isValidTimeframe(timeframe)) {
         throw new Error(`timeframe must be one of: ${VALID_TIMEFRAMES.join(', ')}`);
       }
-      const mode = params.candleMode ?? 'count';
-      const useRange =
-        mode === 'range' || (mode === 'auto' && Boolean(params.from || params.to));
-      if (mode === 'auto' && params.count !== undefined && (params.from || params.to)) {
-        throw new Error('Do not combine count with from or to');
+      if (params.candleMode !== undefined && !isValidCandleMode(params.candleMode)) {
+        throw new Error(`candleMode must be one of: ${VALID_CANDLE_MODES.join(', ')}`);
       }
-      if (useRange) {
+      const mode = params.candleMode;
+      const hasRangeBound = Boolean(params.from || params.to);
+
+      if (mode === 'count') {
+        if (hasRangeBound) {
+          throw new Error('Do not provide from or to when candleMode is count');
+        }
+        const count = params.count ?? 100;
+        if (count > 1000) {
+          throw new Error('count must be between 1 and 1000');
+        }
+        return {
+          method: 'GET',
+          path: `/v1/accounts/${encodePathSegment(accountId)}/candles`,
+          qs: {
+            symbol: params.symbol,
+            timeframe,
+            count,
+          },
+        };
+      }
+
+      if (mode === 'range') {
+        if (params.count !== undefined) {
+          throw new Error('Do not provide count when candleMode is range');
+        }
         if (!params.from || !params.to) {
           throw new Error('Both from and to are required when reading candles by range');
         }
@@ -270,13 +356,37 @@ export function buildRequestForOperation(params: NodeInputParams): BuiltRequest 
           path: `/v1/accounts/${encodePathSegment(accountId)}/candles`,
           qs: omitEmpty({
             symbol: params.symbol,
-            timeframe: params.timeframe,
+            timeframe,
             from: params.from,
             to: params.to,
             limit: params.limit,
           }),
         };
       }
+
+      if (params.count !== undefined && hasRangeBound) {
+        throw new Error('Do not combine count with from or to');
+      }
+      if (hasRangeBound) {
+        if (!params.from || !params.to) {
+          throw new Error('Both from and to are required when reading candles by range');
+        }
+        if (params.limit !== undefined && params.limit > 1000) {
+          throw new Error('limit must be between 1 and 1000');
+        }
+        return {
+          method: 'GET',
+          path: `/v1/accounts/${encodePathSegment(accountId)}/candles`,
+          qs: omitEmpty({
+            symbol: params.symbol,
+            timeframe,
+            from: params.from,
+            to: params.to,
+            limit: params.limit,
+          }),
+        };
+      }
+
       const count = params.count ?? 100;
       if (count > 1000) {
         throw new Error('count must be between 1 and 1000');
@@ -286,7 +396,7 @@ export function buildRequestForOperation(params: NodeInputParams): BuiltRequest 
         path: `/v1/accounts/${encodePathSegment(accountId)}/candles`,
         qs: {
           symbol: params.symbol,
-          timeframe: params.timeframe,
+          timeframe,
           count,
         },
       };

@@ -21,9 +21,10 @@ function createHarness() {
         node.name = config.name;
         node._handlers = {};
         node._statuses = [];
+        node._errors = [];
         node.status = (s) => node._statuses.push(s);
         node.send = () => {};
-        node.error = () => {};
+        node.error = (err) => node._errors.push(err);
         node.on = (event, fn) => {
           node._handlers[event] = fn;
         };
@@ -57,6 +58,41 @@ test('fivesocket-config registers apiKey as password credential', () => {
   const entry = registered.get('fivesocket-config');
   assert.ok(entry);
   assert.deepEqual(entry.opts, { credentials: { apiKey: { type: 'password' } } });
+});
+
+test('invalid baseUrl throws via config error instead of falling back to production', async () => {
+  const { instantiate } = createHarness();
+  const cfg = instantiate(
+    'fivesocket-config',
+    { id: 'cfg-bad', type: 'fivesocket-config', baseUrl: 'http://example.com' },
+    { apiKey: 'secret-token' },
+  );
+  assert.equal(cfg.baseUrl, '');
+  assert.ok(cfg.baseUrlError instanceof Error);
+  assert.match(cfg.baseUrlError.message, /localhost/);
+
+  const node = instantiate('fivesocket', {
+    id: 'n-bad-url',
+    type: 'fivesocket',
+    server: 'cfg-bad',
+    operation: 'listAccounts',
+  });
+
+  let receivedErr;
+  await new Promise((resolve) => {
+    node._handlers.input(
+      { payload: null },
+      () => {},
+      (err) => {
+        receivedErr = err;
+        resolve();
+      },
+    );
+  });
+
+  assert.ok(receivedErr instanceof Error);
+  assert.match(receivedErr.message, /localhost/);
+  assert.equal(node._statuses.at(-1).fill, 'red');
 });
 
 test('fivesocket node calls done(err) and sets red status when API key is missing', async () => {
@@ -94,13 +130,82 @@ test('fivesocket node calls done(err) and sets red status when API key is missin
   assert.equal(node._statuses.at(-1).fill, 'red');
 });
 
-test('fivesocket node executes against local HTTP stub and honours Retry-After', async () => {
+test('closing node during an in-flight request emits no status, output, or error after close', async () => {
+  let serverReqArrived;
+  const arrivedPromise = new Promise((resolve) => {
+    serverReqArrived = resolve;
+  });
+  const openResponses = [];
+  const server = http.createServer((_req, res) => {
+    openResponses.push(res);
+    serverReqArrived();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    const { instantiate } = createHarness();
+    instantiate(
+      'fivesocket-config',
+      { id: 'cfg-close', type: 'fivesocket-config', baseUrl: `http://127.0.0.1:${port}` },
+      { apiKey: 'secret-token' },
+    );
+    const node = instantiate('fivesocket', {
+      id: 'n-close',
+      type: 'fivesocket',
+      server: 'cfg-close',
+      operation: 'listAccounts',
+    });
+
+    let sendCalls = 0;
+    let doneCalls = 0;
+    node._handlers.input(
+      { payload: null },
+      () => {
+        sendCalls += 1;
+      },
+      () => {
+        doneCalls += 1;
+      },
+    );
+
+    await arrivedPromise;
+
+    let closeDone = false;
+    node._handlers.close(() => {
+      closeDone = true;
+    });
+    assert.equal(closeDone, true);
+    const statusesAtClose = node._statuses.length;
+    assert.deepEqual(node._statuses.at(-1), {});
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    assert.equal(node._statuses.length, statusesAtClose);
+    assert.equal(sendCalls, 0);
+    assert.equal(doneCalls, 0);
+    assert.equal(node._errors.length, 0);
+  } finally {
+    for (const res of openResponses) {
+      res.destroy();
+    }
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('fivesocket node executes against local HTTP stub, honours Retry-After, and sets yellow status when partial', async () => {
   let hits = 0;
   const server = http.createServer((req, res) => {
     hits += 1;
     if (req.headers.authorization !== 'Bearer secret-token') {
       res.writeHead(401, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { code: 'unauthorized', message: 'Bad key' } }));
+      return;
+    }
+    if (req.url?.includes('/quotes')) {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ data: [{ symbol: 'EURUSD', bid: '1.10' }], missing: ['NOPE'] }));
       return;
     }
     if (hits === 1) {
@@ -122,7 +227,7 @@ test('fivesocket node executes against local HTTP stub and honours Retry-After',
     const { instantiate } = createHarness();
     instantiate(
       'fivesocket-config',
-      { id: 'cfg2', type: 'fivesocket-config', baseUrl: `http://127.0.0.1:${port}` },
+      { id: 'cfg2', type: 'fivesocket-config', baseUrl: `http://127.0.0.1:${port}/v1` },
       { apiKey: 'secret-token' },
     );
     const node = instantiate('fivesocket', {
@@ -157,6 +262,29 @@ test('fivesocket node executes against local HTTP stub and honours Retry-After',
       equity: '9950.50',
     });
     assert.equal(node._statuses.at(-1).fill, 'green');
+
+    const quotesNode = instantiate('fivesocket', {
+      id: 'n3',
+      type: 'fivesocket',
+      server: 'cfg2',
+      operation: 'getQuotes',
+      accountId: 'acc_demo',
+      symbols: 'EURUSD,NOPE',
+    });
+
+    await new Promise((resolve) => {
+      quotesNode._handlers.input(
+        {},
+        () => {},
+        () => resolve(),
+      );
+    });
+
+    assert.deepEqual(quotesNode._statuses.at(-1), {
+      fill: 'yellow',
+      shape: 'dot',
+      text: 'missing symbols',
+    });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

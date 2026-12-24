@@ -4,7 +4,7 @@
     "type": "tab",
     "label": "FiveSocket Daily Account Summary",
     "disabled": false,
-    "info": "Fetches the first linked MetaTrader 5 account, reads balance and open positions, and formats a daily summary."
+    "info": "Fetches the first linked MetaTrader 5 account, reads balance and open positions, and formats a daily summary at 21:00 in the computer's local time."
   },
   {
     "id": "fs-daily-config",
@@ -16,7 +16,7 @@
     "id": "fs-daily-inject",
     "type": "inject",
     "z": "fs-daily-tab",
-    "name": "Daily at 21:00 UTC (Mon-Fri)",
+    "name": "Daily at 21:00 local time (Mon-Fri)",
     "props": [
       {
         "p": "payload"
@@ -29,7 +29,7 @@
     "topic": "",
     "payload": "",
     "payloadType": "date",
-    "x": 180,
+    "x": 190,
     "y": 120,
     "wires": [
       [
@@ -47,15 +47,15 @@
     "accountId": "",
     "symbol": "",
     "symbols": "",
-    "timeframe": "H1",
-    "candleMode": "count",
+    "timeframe": "",
+    "candleMode": "",
     "count": "",
     "from": "",
     "to": "",
     "limit": "",
     "cursor": "",
     "requireSynced": "",
-    "x": 420,
+    "x": 430,
     "y": 120,
     "wires": [
       [
@@ -75,7 +75,7 @@
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 630,
+    "x": 640,
     "y": 120,
     "wires": [
       [
@@ -93,15 +93,15 @@
     "accountId": "",
     "symbol": "",
     "symbols": "",
-    "timeframe": "H1",
-    "candleMode": "count",
+    "timeframe": "",
+    "candleMode": "",
     "count": "",
     "from": "",
     "to": "",
     "limit": "",
     "cursor": "",
     "requireSynced": "",
-    "x": 420,
+    "x": 430,
     "y": 220,
     "wires": [
       [
@@ -121,7 +121,7 @@
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 630,
+    "x": 640,
     "y": 220,
     "wires": [
       [
@@ -139,15 +139,15 @@
     "accountId": "",
     "symbol": "",
     "symbols": "",
-    "timeframe": "H1",
-    "candleMode": "count",
+    "timeframe": "",
+    "candleMode": "",
     "count": "",
     "from": "",
     "to": "",
     "limit": "",
     "cursor": "",
     "requireSynced": "",
-    "x": 420,
+    "x": 430,
     "y": 320,
     "wires": [
       [
@@ -160,14 +160,14 @@
     "type": "function",
     "z": "fs-daily-tab",
     "name": "Format Daily Summary",
-    "func": "const b = msg.balanceData || {};\nconst positions = Array.isArray(msg.payload && msg.payload.data) ? msg.payload.data : [];\nconst summary = {\n  accountId: b.accountId || msg.accountId,\n  login: b.login,\n  server: b.server,\n  currency: b.currency,\n  balance: b.balance,\n  equity: b.equity,\n  floatingProfit: b.profit,\n  marginFree: b.marginFree,\n  openPositions: positions.length,\n  observedAt: b.observedAt\n};\nmsg.topic = 'FiveSocket Daily Summary (' + (b.login || msg.accountId) + ')';\nmsg.summaryText = 'Account ' + (b.login || msg.accountId) + ' (' + (b.server || '') + '): Balance ' + b.balance + ' ' + b.currency + ', Equity ' + b.equity + ' ' + b.currency + ', Floating P/L ' + b.profit + ', Open positions: ' + positions.length;\nmsg.payload = summary;\nreturn msg;",
+    "func": "const b = msg.balanceData || {};\nconst positions = Array.isArray(msg.payload && msg.payload.positions) ? msg.payload.positions : [];\nconst summary = {\n  accountId: b.accountId || msg.accountId,\n  login: b.login,\n  server: b.server,\n  currency: b.currency,\n  balance: b.balance,\n  equity: b.equity,\n  floatingProfit: b.profit,\n  marginFree: b.marginFree,\n  openPositions: positions.length,\n  positions,\n  observedAt: b.observedAt\n};\nmsg.topic = 'FiveSocket Daily Summary (' + (b.login || msg.accountId) + ')';\nmsg.summaryText = 'Account ' + (b.login || msg.accountId) + ' (' + (b.server || '') + '): Balance ' + b.balance + ' ' + b.currency + ', Equity ' + b.equity + ' ' + b.currency + ', Floating P/L ' + b.profit + ', Open positions: ' + positions.length;\nmsg.payload = summary;\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
     "initialize": "",
     "finalize": "",
     "libs": [],
-    "x": 650,
+    "x": 660,
     "y": 320,
     "wires": [
       [
@@ -188,7 +188,7 @@
     "targetType": "msg",
     "statusVal": "",
     "statusType": "auto",
-    "x": 880,
+    "x": 890,
     "y": 320,
     "wires": []
   },
@@ -196,11 +196,14 @@
     "id": "fs-daily-catch",
     "type": "catch",
     "z": "fs-daily-tab",
-    "name": "Catch FiveSocket Errors",
+    "name": "Catch Flow Errors",
     "scope": [
       "fs-daily-accounts",
+      "fs-daily-pick",
       "fs-daily-balance",
-      "fs-daily-positions"
+      "fs-daily-store-balance",
+      "fs-daily-positions",
+      "fs-daily-format"
     ],
     "uncaught": false,
     "x": 190,

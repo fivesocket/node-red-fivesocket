@@ -37,7 +37,7 @@ Add a **FiveSocket** node to your flow and create a **FiveSocket API** configura
 | Field | Value |
 | --- | --- |
 | API Key | Bearer key from [app.fivesocket.com](https://app.fivesocket.com). Stored in Node-RED's credentials store so it is never exported in flow JSON. |
-| Base URL | Defaults to `https://api.fivesocket.com`. |
+| Base URL | Defaults to `https://api.fivesocket.com` (a trailing `/v1` is also accepted). Plain `http://` is only allowed for localhost. |
 
 ## Operations
 
@@ -51,7 +51,7 @@ All operations are read-only `GET` requests. The parsed JSON response is placed 
 | List Closed Deals | `listDeals` | `GET /v1/accounts/{accountId}/deals` | `accountId`, and `to` (initial read) or `cursor` |
 | List Order History | `listOrders` | `GET /v1/accounts/{accountId}/orders` | `accountId`, and `to` (initial read) or `cursor` |
 | Get Live Quotes | `getQuotes` | `GET /v1/accounts/{accountId}/quotes` | `accountId`, `symbols` |
-| Get Candles | `getCandles` | `GET /v1/accounts/{accountId}/candles` | `accountId`, `symbol`, `timeframe` (`M1`, `M5`, `M15`, `H1`, `H4`, `D1`), plus `count` or `from` + `to` |
+| Get Candles | `getCandles` | `GET /v1/accounts/{accountId}/candles` | `accountId`, `symbol`, optional `timeframe` (default `H1`), plus `count` (default `100`) or `from` + `to` |
 | Get Symbol Details | `getSymbols` | `GET /v1/accounts/{accountId}/symbols` | `accountId`, `symbols` |
 | Get Prop Status | `getPropStatus` | `GET /v1/accounts/{accountId}/prop-status` | `accountId` |
 
@@ -60,21 +60,22 @@ All operations are read-only `GET` requests. The parsed JSON response is placed 
 Any parameter left blank in the node editor is read from the incoming `msg` (or `msg.fivesocket`), including:
 
 - `msg.operation` (when **Operation** is set to **From msg.operation**)
-- `msg.accountId`
+- `msg.accountId` (plain account ID)
 - `msg.symbols` (comma-separated string or array of strings, 1 to 50 symbols)
 - `msg.symbol`, `msg.timeframe`, `msg.candleMode`, `msg.count`
-- `msg.from`, `msg.to`, `msg.limit`, `msg.cursor`, `msg.requireSynced`
+- `msg.from`, `msg.to`, `msg.limit`, `msg.cursor`, `msg.requireSynced` (boolean; when `true`, returns HTTP `503 history_unsettled` with `Retry-After` if history is not yet converged)
 
-## Retries and error handling
+## Retries, status, and error handling
 
 - Retryable responses (HTTP `202` session warming, `429` rate limit, and `503` temporary unavailability) are retried automatically up to **2 times**, honouring the `Retry-After` header.
+- Partial or paginated answers show a yellow node status: `history loading` when history has not yet converged, `more pages` when `nextCursor` is returned, or `missing symbols` when requested symbols appear in `missing`.
 - Errors are never hidden. If a request fails after retries or returns an error status (such as `401` unauthorized or `409 prop_program_not_set`), the node sets a plain red status and passes the error to Node-RED's `done(err)` handler so a **Catch** node can handle it.
 
 ## Included example flows
 
 Import either example from Node-RED via **Menu > Import > Examples > @fivesocket/node-red-fivesocket**:
 
-1. **`daily-account-summary`** (`examples/daily-account-summary.json`) — scheduled daily read of your linked account's balance and open positions, formatted into a summary payload.
+1. **`daily-account-summary`** (`examples/daily-account-summary.json`) — scheduled at 21:00 in the computer's local time (Mon–Fri) to read your linked account's balance and open positions (`positions`), formatted into a summary payload.
 2. **`equity-below-threshold-alert`** (`examples/equity-below-threshold-alert.json`) — polls account equity every 5 minutes and emits an alert message whenever equity drops below `msg.equityThreshold`.
 
 After importing an example, open the **FiveSocket API** config node and enter your read-only API key before deploying.

@@ -16,7 +16,9 @@ export const VALID_TIMEFRAMES = ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'] as const;
 
 export type FiveSocketTimeframe = (typeof VALID_TIMEFRAMES)[number];
 
-export type CandleMode = 'count' | 'range' | 'auto';
+export const VALID_CANDLE_MODES = ['count', 'range', 'auto'] as const;
+
+export type CandleMode = (typeof VALID_CANDLE_MODES)[number];
 
 export interface BuiltRequest {
   method: 'GET';
@@ -112,6 +114,7 @@ export interface NodeRedNode {
 
 export interface FiveSocketConfigNode extends NodeRedNode {
   baseUrl: string;
+  baseUrlError?: Error;
   credentials?: {
     apiKey?: string;
   };

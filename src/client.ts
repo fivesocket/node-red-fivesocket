@@ -1,5 +1,5 @@
 import { buildRequestUrl } from './requestBuilders';
-import type { BuiltRequest } from './types';
+import type { BuiltRequest, NodeRedStatus } from './types';
 
 export const MAX_RETRIES = 2;
 export const MAX_RETRY_AFTER_MS = 60_000;
@@ -258,6 +258,31 @@ export async function executeFiveSocketRequest(
   throw new FiveSocketApiError('FiveSocket request failed after retries', {
     attempts: MAX_RETRIES + 1,
   });
+}
+
+export function getSuccessStatus(operation: string, data: unknown): NodeRedStatus {
+  if (data && typeof data === 'object') {
+    const obj = data as Record<string, unknown>;
+    if (operation === 'listDeals' || operation === 'listOrders') {
+      const isLoading = obj.historyState === 'unsettled' || obj.historySynced === false;
+      const hasMore = typeof obj.nextCursor === 'string' && obj.nextCursor.length > 0;
+      if (isLoading && hasMore) {
+        return { fill: 'yellow', shape: 'dot', text: 'history loading, more pages' };
+      }
+      if (isLoading) {
+        return { fill: 'yellow', shape: 'dot', text: 'history loading' };
+      }
+      if (hasMore) {
+        return { fill: 'yellow', shape: 'dot', text: 'more pages' };
+      }
+    }
+    if (operation === 'getQuotes' || operation === 'getSymbols') {
+      if (Array.isArray(obj.missing) && obj.missing.length > 0) {
+        return { fill: 'yellow', shape: 'dot', text: 'missing symbols' };
+      }
+    }
+  }
+  return { fill: 'green', shape: 'dot', text: `${operation}: ok` };
 }
 
 export function formatStatusError(err: unknown): string {

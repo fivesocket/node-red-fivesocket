@@ -3,7 +3,32 @@
     category: 'config',
     defaults: {
       name: { value: '' },
-      baseUrl: { value: 'https://api.fivesocket.com', required: true }
+      baseUrl: {
+        value: 'https://api.fivesocket.com',
+        required: true,
+        validate: function (v) {
+          var raw = (v || '').trim();
+          if (!raw) {
+            return false;
+          }
+          try {
+            var u = new URL(raw);
+            if (u.username || u.password || u.search || u.hash) {
+              return false;
+            }
+            if (u.protocol === 'https:') {
+              return true;
+            }
+            if (u.protocol === 'http:') {
+              var host = u.hostname.toLowerCase();
+              return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+            }
+            return false;
+          } catch (e) {
+            return false;
+          }
+        }
+      }
     },
     credentials: {
       apiKey: { type: 'password' }
@@ -40,7 +65,7 @@
     <dt>API Key <span class="property-type">password</span></dt>
     <dd>Bearer API key created in <a href="https://app.fivesocket.com" target="_blank" rel="noopener noreferrer">app.fivesocket.com</a>. Stored in Node-RED credentials so it is never included when flows are exported.</dd>
     <dt>Base URL <span class="property-type">string</span></dt>
-    <dd>Defaults to <code>https://api.fivesocket.com</code>.</dd>
+    <dd>Defaults to <code>https://api.fivesocket.com</code> (a trailing <code>/v1</code> is also accepted). Plain <code>http://</code> is only permitted for <code>localhost</code> / <code>127.0.0.1</code> / <code>::1</code>.</dd>
   </dl>
   <h3>Scopes</h3>
   <p>This package performs read-only requests only. Grant <code>accounts:read</code> to list accounts and <code>data:read</code> for balances, positions, deals, order history, quotes, candles, symbol details, and prop status.</p>
