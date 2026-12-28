@@ -174,6 +174,10 @@ test('getSuccessStatus reports yellow status for loading history, more pages, an
     { fill: 'yellow', shape: 'dot', text: 'missing symbols' },
   );
   assert.deepEqual(
+    getSuccessStatus('getSnapshot', { historySynced: false, positions: [] }),
+    { fill: 'yellow', shape: 'dot', text: 'history loading' },
+  );
+  assert.deepEqual(
     getSuccessStatus('getBalance', { balance: '1000.00' }),
     { fill: 'green', shape: 'dot', text: 'getBalance: ok' },
   );

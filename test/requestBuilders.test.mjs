@@ -42,6 +42,10 @@ test('accountId accepts plain IDs and refuses traversal or non-plain IDs', () =>
     '/v1/accounts/acc_123-abc/balance',
   );
   assert.equal(
+    buildRequestForOperation({ operation: 'getSnapshot', accountId: 'acc_2' }).path,
+    '/v1/accounts/acc_2/snapshot',
+  );
+  assert.equal(
     buildRequestForOperation({ operation: 'listPositions', accountId: 'k9X_01' }).path,
     '/v1/accounts/k9X_01/positions',
   );

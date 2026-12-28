@@ -3,6 +3,7 @@
     var OPERATION_LABELS = {
       '': 'from msg',
       listAccounts: 'Accounts',
+      getSnapshot: 'Snapshot',
       getBalance: 'Balance',
       listPositions: 'Positions',
       listDeals: 'Closed Deals',
@@ -96,6 +97,7 @@
     <label for="node-input-operation"><i class="fa fa-tasks"></i> Operation</label>
     <select id="node-input-operation" style="width: 70%;">
       <option value="listAccounts">List Accounts</option>
+      <option value="getSnapshot">Get Snapshot (balance, positions, recent trades)</option>
       <option value="getBalance">Get Balance</option>
       <option value="listPositions">List Open Positions</option>
       <option value="listDeals">List Closed Deals</option>
@@ -181,6 +183,7 @@
   <h3>Operations</h3>
   <ul>
     <li><b>List Accounts</b> (<code>listAccounts</code>) — <code>GET /v1/accounts</code></li>
+    <li><b>Get Snapshot</b> (<code>getSnapshot</code>) — <code>GET /v1/accounts/{accountId}/snapshot</code></li>
     <li><b>Get Balance</b> (<code>getBalance</code>) — <code>GET /v1/accounts/{accountId}/balance</code></li>
     <li><b>List Open Positions</b> (<code>listPositions</code>) — <code>GET /v1/accounts/{accountId}/positions</code></li>
     <li><b>List Closed Deals</b> (<code>listDeals</code>) — <code>GET /v1/accounts/{accountId}/deals</code></li>
@@ -195,7 +198,7 @@
   <p>Any field left blank in the editor is read from the matching property on <code>msg</code> (or <code>msg.fivesocket</code>):</p>
   <dl class="message-properties">
     <dt class="optional">operation <span class="property-type">string</span></dt>
-    <dd>One of <code>listAccounts</code>, <code>getBalance</code>, <code>listPositions</code>, <code>listDeals</code>, <code>listOrders</code>, <code>getQuotes</code>, <code>getCandles</code>, <code>getSymbols</code>, <code>getPropStatus</code> when Operation is set to <em>From msg.operation</em>.</dd>
+    <dd>One of <code>listAccounts</code>, <code>getSnapshot</code>, <code>getBalance</code>, <code>listPositions</code>, <code>listDeals</code>, <code>listOrders</code>, <code>getQuotes</code>, <code>getCandles</code>, <code>getSymbols</code>, <code>getPropStatus</code> when Operation is set to <em>From msg.operation</em>.</dd>
     <dt class="optional">accountId <span class="property-type">string</span></dt>
     <dd>Plain connected MT5 account ID from <code>listAccounts</code>. Required for all operations except <code>listAccounts</code>.</dd>
     <dt class="optional">symbols <span class="property-type">string | string[]</span></dt>

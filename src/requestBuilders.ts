@@ -269,6 +269,14 @@ export function buildRequestForOperation(params: NodeInputParams): BuiltRequest 
         path: '/v1/accounts',
       };
 
+    case 'getSnapshot': {
+      const accountId = requireAccountId(params.accountId);
+      return {
+        method: 'GET',
+        path: `/v1/accounts/${encodePathSegment(accountId)}/snapshot`,
+      };
+    }
+
     case 'getBalance': {
       const accountId = requireAccountId(params.accountId);
       return {

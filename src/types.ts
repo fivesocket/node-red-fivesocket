@@ -1,5 +1,6 @@
 export const VALID_OPERATIONS = [
   'listAccounts',
+  'getSnapshot',
   'getBalance',
   'listPositions',
   'listDeals',

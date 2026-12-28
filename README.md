@@ -46,6 +46,7 @@ All operations are read-only `GET` requests. The parsed JSON response is placed 
 | Operation | Value (`msg.operation`) | Endpoint | Required inputs |
 | --- | --- | --- | --- |
 | List Accounts | `listAccounts` | `GET /v1/accounts` | None |
+| Get Snapshot | `getSnapshot` | `GET /v1/accounts/{accountId}/snapshot` | `accountId` |
 | Get Balance | `getBalance` | `GET /v1/accounts/{accountId}/balance` | `accountId` |
 | List Open Positions | `listPositions` | `GET /v1/accounts/{accountId}/positions` | `accountId` |
 | List Closed Deals | `listDeals` | `GET /v1/accounts/{accountId}/deals` | `accountId`, and `to` (initial read) or `cursor` |
@@ -54,6 +55,8 @@ All operations are read-only `GET` requests. The parsed JSON response is placed 
 | Get Candles | `getCandles` | `GET /v1/accounts/{accountId}/candles` | `accountId`, `symbol`, optional `timeframe` (default `H1`), plus `count` (default `100`) or `from` + `to` |
 | Get Symbol Details | `getSymbols` | `GET /v1/accounts/{accountId}/symbols` | `accountId`, `symbols` |
 | Get Prop Status | `getPropStatus` | `GET /v1/accounts/{accountId}/prop-status` | `accountId` |
+
+**Get Snapshot** returns the balance, open positions and recent trades of one account in a single request (`msg.payload.balance`, `msg.payload.positions`, `msg.payload.recentTrades.data`). Use it instead of separate reads when a flow needs more than one of them: it counts as one call.
 
 ### Passing inputs via `msg` or the editor
 

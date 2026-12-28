@@ -276,6 +276,9 @@ export function getSuccessStatus(operation: string, data: unknown): NodeRedStatu
         return { fill: 'yellow', shape: 'dot', text: 'more pages' };
       }
     }
+    if (operation === 'getSnapshot' && obj.historySynced === false) {
+      return { fill: 'yellow', shape: 'dot', text: 'history loading' };
+    }
     if (operation === 'getQuotes' || operation === 'getSymbols') {
       if (Array.isArray(obj.missing) && obj.missing.length > 0) {
         return { fill: 'yellow', shape: 'dot', text: 'missing symbols' };
